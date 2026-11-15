@@ -26,6 +26,44 @@ VERGELIJK_MET = ("benchmark_spy", "benchmark_btc", "gelijk_alle", "gelijk_ai")
 # Alle meetlatten. De twee per soort (aandelen plus ETF's, crypto) dienen alleen
 # voor de vergelijking 'zelfde soort, even belegd'; er wordt niet los tegen vergeleken.
 MEETLATTEN = VERGELIJK_MET + ("gelijk_aandelen", "gelijk_crypto")
+
+
+def _extra_cfg() -> dict:
+    from bot import config as conf
+
+    try:
+        return conf.laad()
+    except OSError:  # pragma: no cover
+        return {}
+
+
+# De extra portefeuilles die zelf een meetlat zijn (kopen en vasthouden), en de
+# meetlat van elke extra regel. Uit config.yaml onder 'extra'.
+from bot.strategieen import extra as _extra  # noqa: E402
+
+_CFG = _extra_cfg()
+EXTRA_MEETLATTEN = _extra.meetlat_namen(_CFG)
+MEETLATTEN = MEETLATTEN + EXTRA_MEETLATTEN
+EXTRA_NAMEN = tuple(str(p["naam"]) for p in _extra.portefeuilles(_CFG))
+
+
+def is_ruw(naam: str) -> bool:
+    """Wordt deze portefeuille ruw met zijn meetlat vergeleken, en niet 'even belegd'?
+
+    Ja voor de regels die kiezen WANNEER ze belegd zijn (de trendregels): 'even
+    belegd' haalt juist dat weg.
+    """
+    e = _extra.eigen_meetlat(_CFG, naam)
+    return bool(e and e[1])
+
+
+def vergelijk_met_meetlat(
+    con: sqlite3.Connection, naam: str, meetlat: str, tot: str, kal: list[str], van: str | None = None
+) -> "Vergelijking | None":
+    """De vergelijking die bij deze portefeuille hoort: ruw voor de trendregels, anders even belegd."""
+    if is_ruw(naam):
+        return vergelijk(con, naam, meetlat, tot, kal, van=van)
+    return vergelijk_even_belegd(con, naam, meetlat, tot, kal, van=van)
 ZELFDE_SOORT = "zelfde soort, even belegd"
 
 
@@ -132,12 +170,12 @@ def kerncijfers(
 
 
 def vergelijk(
-    con: sqlite3.Connection, a: str, b: str, tot: str, kal: list[str]
+    con: sqlite3.Connection, a: str, b: str, tot: str, kal: list[str], van: str | None = None
 ) -> Vergelijking | None:
-    """Vergelijk portefeuille a met b over de dagen dat ze allebei bestonden."""
+    """Vergelijk portefeuille a met b over de dagen dat ze allebei bestonden (vanaf 'van')."""
     ra = {r["datum"]: r["totaal_usd"] for r in _reeks(con, a, tot)}
     rb = {r["datum"]: r["totaal_usd"] for r in _reeks(con, b, tot)}
-    gedeeld = [d for d in kal if d in ra and d in rb]
+    gedeeld = [d for d in kal if d in ra and d in rb and (van is None or d >= van)]
     if len(gedeeld) < 2:
         return None
     wa = [ra[d] for d in gedeeld]
@@ -162,6 +200,9 @@ def eigen_meetlat(naam: str, ai: set[str], bestaand: set[str]) -> str | None:
     """
     if naam in MEETLATTEN:
         return None
+    eigen = _extra.eigen_meetlat(_CFG, naam)
+    if eigen and eigen[0] in bestaand:
+        return eigen[0]  # een extra regel: zijn kopen-en-vasthouden-tegenhanger
     if "gelijk_ai" in bestaand and (naam in ai or naam.endswith("_ai")):
         return "gelijk_ai"
     return "gelijk_alle" if "gelijk_alle" in bestaand else None

@@ -83,7 +83,6 @@ function kleur(naam) {
   if (!vrijeKleur.has(naam)) vrijeKleur.set(naam, REST[vrijeKleur.size % REST.length]);
   return vrijeKleur.get(naam);
 }
-const isMeetlat = n => ['benchmark_spy', 'benchmark_btc', 'gelijk_alle', 'gelijk_ai', 'gelijk_aandelen', 'gelijk_crypto'].includes(n);
 const NAAM = { benchmark_spy: 'SPY kopen en vasthouden', benchmark_btc: 'BTC kopen en vasthouden', gelijk_alle: 'gelijk_alle (meetlat)', gelijk_ai: 'gelijk_ai (meetlat)', gelijk_aandelen: 'gelijk_aandelen (meetlat per soort)', gelijk_crypto: 'gelijk_crypto (meetlat per soort)' };
 const naam = n => NAAM[n] || n;
 function vraagTekst(v) { return v === 'absoluut' ? 'absoluut: SPY en BTC zelf, tegen kas' : 'relatief: tegen SPY of BTC'; }
@@ -223,7 +222,7 @@ async function tekenOverzicht(p) {
   const houder = el('div', { class: 'grafiek grafiek-groot' });
   const chips = el('div', { class: 'chips' });
   grafiekPaneel.append(houder, chips,
-    el('p', { class: 'dim klein', style: 'margin:6px 0 0', text: 'Gestippeld: de meetlatten. Klik op een naam om de lijn aan of uit te zetten. Gemeten op de dagen dat de Amerikaanse beurs open was.' }));
+    el('p', { class: 'dim klein', style: 'margin:6px 0 0', text: 'Gestippeld: de meetlatten. Klik op een naam om de lijn aan of uit te zetten; de extra portefeuilles (start 30 november 2026) staan standaard uit. Gemeten op de dagen dat de Amerikaanse beurs open was.' }));
   delen.push(grafiekPaneel);
 
   if (ov.spelregels && ov.spelregels.aantal) {
@@ -237,14 +236,14 @@ async function tekenOverzicht(p) {
   for (const pf of pfs) {
     kaarten.append(el('div', { class: 'paneel' },
       el('div', { class: 'kaart-kop' }, el('span', { class: 'stip', style: 'background:' + kleur(pf.naam) }),
-        el('strong', { text: naam(pf.naam) }), el('span', { class: 'dim klein', text: { meetlat: 'meetlat', ai: 'AI', regel: 'regels' }[pf.soort] }),
+        el('strong', { text: naam(pf.naam) }), el('span', { class: 'dim klein', text: { meetlat: 'meetlat', ai: 'AI', regel: 'regels' }[pf.soort] + (pf.extra ? ', extra' : '') }),
         pf.hoofdvraag ? el('span', { class: 'pil blauw', text: 'hoofdvraag' })
           : pf.status === 'winnaar' ? el('span', { class: 'pil ja', text: 'winnaar' })
           : pf.status === 'kandidaat' ? el('span', { class: 'pil wacht', text: 'kandidaat' })
           : pf.soort === 'meetlat' ? null : el('span', { class: 'dim klein', text: 'verkennend' })),
       rij('waarde', dollar(pf.waarde)),
       rij('rendement', pct(pf.rendement_pct, 2), kleurTeken(pf.rendement_pct)),
-      pf.meetlat ? rij('tegen ' + pf.meetlat, pp(pf.vs_meetlat_pp), kleurTeken(pf.vs_meetlat_pp)) : rij('tegen meetlat', 'is zelf een meetlat'),
+      pf.meetlat ? rij('tegen ' + pf.meetlat + (pf.ruw ? ' (kopen en vasthouden)' : ''), pp(pf.vs_meetlat_pp), kleurTeken(pf.vs_meetlat_pp)) : rij('tegen meetlat', 'is zelf een meetlat'),
       rij('gemiddeld belegd', pct(pf.belegd_pct, 0, false)),
       rij('grootste daling', pct(pf.max_daling_pct, 1, false)),
       rij('trades', String(pf.trades) + (pf.afgerond ? ' (' + pf.afgerond + ' afgerond, ' + pct(pf.win_pct, 0, false) + ' winst)' : ''))));
@@ -255,14 +254,14 @@ async function tekenOverzicht(p) {
   if (!pfs.length) { houder.replaceWith(leeg('Nog geen standen.')); return; }
   const g = maakGrafiek('overzicht', houder, { localization: { locale: 'nl-NL', priceFormatter: x => dollar(x, 0) } });
   for (const pf of pfs) {
-    const meetlat = isMeetlat(pf.naam);
+    const meetlat = pf.soort === 'meetlat';
     const s = g.addSeries(LWC.LineSeries, lijnOpties(kleur(pf.naam), {
       lineWidth: pf.soort === 'ai' ? 2 : meetlat ? 2 : 1,
       lineStyle: meetlat ? LWC.LineStyle.Dashed : LWC.LineStyle.Solid,
       lastValueVisible: true, title: '',
     }));
     s.setData(pf.reeks.filter(r => r[1] !== null).map(r => ({ time: r[0], value: r[1] })));
-    const standaardAan = !pf.naam.endsWith('_ai') && !/_[AB]\d+$/.test(pf.naam) && !['gelijk_aandelen', 'gelijk_crypto'].includes(pf.naam);
+    const standaardAan = !pf.extra && !pf.naam.endsWith('_ai') && !/_[AB]\d+$/.test(pf.naam) && !['gelijk_aandelen', 'gelijk_crypto'].includes(pf.naam);
     s.applyOptions({ visible: standaardAan });
     const chip = el('button', { type: 'button', class: 'chip' + (standaardAan ? '' : ' uit'), 'aria-pressed': String(standaardAan) },
       el('span', { class: 'stip', style: 'background:' + kleur(pf.naam) + (meetlat ? ';height:2px;border-top:1px dashed ' + kleur(pf.naam) : '') }), naam(pf.naam));

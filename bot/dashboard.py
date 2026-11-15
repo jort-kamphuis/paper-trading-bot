@@ -127,6 +127,10 @@ def _overzicht(con: sqlite3.Connection, cfg: dict, weergave: str, vandaag: date)
         uit["portefeuilles"].append({
             "naam": naam,
             "soort": soort_van(naam, ai),
+            # Een extra portefeuille (start 30 november 2026); 'ruw': vergeleken met
+            # kopen en vasthouden van hetzelfde, niet 'even belegd'.
+            "extra": naam in rapport.EXTRA_NAMEN,
+            "ruw": rapport.is_ruw(naam),
             "reeks": [[d, _getal(w, 2)] for d, w in zip(datums, waarden)],
             "waarde": _getal(k.waarde_usd, 2),
             "rendement_pct": _getal(k.rendement_pct, 2),

@@ -644,6 +644,131 @@ wordt niet opgehaald, en als hij er toch staat, wordt hij weggehaald.
 
 ---
 
+## De extra portefeuilles (vanaf 30 november 2026)
+
+Naast de meting van de hoofdvraag lopen er regels en meetlatten uit de
+literatuur mee. Ze zijn allemaal **verkennend** en vallen onder de spelregels
+hierboven. Ze beginnen samen: de beslisdag is maandag 30 november 2026 (de
+laatste beursdag van de maand), de eerste trades zijn op 1 december. Dat ze een
+week later beginnen dan de rest kost de maandregels niets: die beslissen toch
+alleen op de laatste beursdag van de maand.
+
+De instellingen zijn de standaard uit de bron en zijn niet afgesteld op een
+backtest. Alles staat in `config.yaml` onder `extra`; de code in
+`bot/strategieen/extra.py`.
+
+### De regels
+
+| Portefeuille | Regel | Bron | Vergeleken met |
+|---|---|---|---|
+| `trend_10mnd_spy` | Laatste beursdag van de maand: staat SPY boven het gemiddelde van de laatste 10 maandslotkoersen, dan 100% SPY; anders kas | Faber 2007 | `benchmark_spy`, ruw |
+| `trend_5_klassen` | Dezelfde regel, apart voor vijf klassen van elk 20%: Amerikaanse aandelen (SPY), buitenlandse aandelen (VEA), obligaties (IEF), vastgoed (VNQ), grondstoffen (DBC) | Faber 2007 | `vijf_klassen_vast`, ruw |
+| `crypto_trend` | Laatste beursdag van de week: BTC en ETH elk 50%, vasthouden als het rendement over de afgelopen 7 dagen positief was, anders kas | naar Liu en Tsyvinski 2021 | `btc_eth_vast`, ruw |
+| `momentum_12_1` | Laatste beursdag van de maand: de 10 van de 30 aandelen met het hoogste rendement van 12 maanden geleden tot 1 maand geleden; 10% per positie | Fama en French (naar Jegadeesh en Titman 1993) | `aandelen_vast`, even belegd |
+| `lage_schommeling` | Laatste beursdag van de maand: de 10 van de 30 aandelen met de laagste schommeling over de afgelopen 3 jaar; 10% per positie | Blitz en van Vliet 2007 | `aandelen_vast`, even belegd |
+| `ai_plus_regels` | Op de 30 symbolen van de AI: de helft van de score is de plek in de AI-rangorde, een kwart de plek op momentum (12 tot 1 maand), een kwart de plek op lage schommeling (3 jaar). Altijd de beste 10, hooguit 2 crypto, wisselen na 14 dagen | eigen combinatie | `gelijk_ai`, even belegd |
+
+Waar de bot afwijkt van de bron, of zelf iets heeft ingevuld:
+
+* **`crypto_trend` is onze eigen vertaling.** De bron beschrijft dat een goede week
+  bij crypto vaak wordt gevolgd door goede weken (1 tot 4 weken). Een kant-en-klare
+  handelsregel staat er niet in. Dat het venster 7 dagen is, de drempel nul en het
+  ritme wekelijks, hebben wij gekozen.
+* **De top 10 van 30.** De bronnen voor momentum en lage schommeling nemen het
+  beste deel van alle aandelen (de beste 30%, of het laagste tiende). Hier is het
+  de beste 10 van 30 grote aandelen. Op zo'n kleine lijst is het effect naar
+  verwachting zwakker.
+* **Koersen zonder dividend.** De signalen (gemiddelde, rendement, schommeling)
+  rekenen met slotkoersen. Het dividend zelf komt wel gewoon in de kas.
+* **Fondsen in plaats van indexen.** Faber rekent met indexen; de bot met fondsen
+  die ze volgen. VEA volgt ontwikkelde landen buiten de VS, IEF Amerikaanse
+  staatsobligaties van 7 tot 10 jaar, DBC een brede grondstoffenindex.
+* **Niet opnieuw wegen.** `trend_5_klassen` koopt een klasse voor 20% van de waarde
+  op dat moment en verschuift daarna niet meer.
+
+**Ruw of even belegd.** De andere portefeuilles worden met hun meetlat vergeleken
+terwijl die meetlat elke dag even veel belegd is (zie de hoofdvraag). Voor de drie
+trendregels klopt dat niet: die kiezen juist WANNEER ze belegd zijn. "Even belegd"
+streept precies dat weg, en dan is het verschil altijd nul. Zij worden daarom ruw
+vergeleken met kopen en vasthouden van hetzelfde.
+
+### De meetlatten
+
+Een keer kopen en vasthouden, zonder herwegen (de nep-broker verkoopt alleen hele
+posities, en in 12 maanden schuift een verdeling weinig).
+
+| Meetlat | Wat | Waarom |
+|---|---|---|
+| `kas_staatspapier` | 100% BIL, Amerikaans staatspapier van 1 tot 3 maanden | Wat kas echt oplevert. In de portefeuilles levert kas 0% op; dit is de eerlijke ondergrens |
+| `zestig_veertig` | 60% SPY, 40% AGG (Amerikaanse obligaties, breed) | De gangbare standaardportefeuille |
+| `fonds_momentum`, `fonds_lage_schommeling`, `fonds_kwaliteit`, `fonds_waarde` | 100% in MTUM, USMV, QUAL of VLUE | Wat iedereen kant-en-klaar kan kopen. Verslaan onze regels dit niet, dan is zelf bouwen zinloos |
+| `vijf_klassen_vast`, `btc_eth_vast`, `aandelen_vast` | De vijf klassen elk 20%; BTC en ETH elk 50%; de 30 aandelen gelijk verdeeld | De kopen-en-vasthouden-tegenhanger van elke regel hierboven |
+
+Meetlatten tellen niet mee in het aantal van de spelregels. Met de vijf regels en
+`ai_plus_regels` erbij zijn er 17 verkennende portefeuilles; de grens voor een
+winnaar is dan 0,05 gedeeld door 17.
+
+### Een eigen lijst die de rest niet raakt
+
+De negen fondsen die alleen hier worden gebruikt (BIL, AGG, IEF, VNQ, DBC, MTUM,
+USMV, QUAL, VLUE) staan in een aparte lijst (`extra.symbolen`). Ze horen niet bij
+de 46 symbolen: de regelstrategieën, de meetlatten, de AI en de koerscontrole
+zien ze niet.
+
+* `tests/test_extra.py` bewijst dat de bestaande portefeuilles met en zonder deze
+  lijst precies dezelfde orders, trades en waarden geven.
+* Ontbreekt de koers van een extra fonds, dan wacht alleen de portefeuille die dat
+  fonds nodig heeft; de volgende ronde haalt hij het in. De rest handelt gewoon.
+  (Ontbreekt een koers uit de gewone lijst, dan handelt niemand: dat blijft zo.)
+* Wachten duurt niet eeuwig: loopt een fonds 3 beursdagen achter, dan gaat de
+  portefeuille verder en wordt de positie gesloten tegen de laatste slotkoers,
+  dezelfde regel als voor een verdwenen aandeel.
+* De extra portefeuilles staan in de proefweek uit.
+
+### De willekeurige controle
+
+Geen portefeuilles, maar een berekening achteraf (`bot/willekeurig.py`). Bij elk
+meetmoment laat de bot 1.000 gelote portefeuilles de periode doorlopen met precies
+de regels van `ai_rangorde` (10 symbolen van de AI-lijst, hooguit 2 crypto,
+wisselen na 14 dagen, dezelfde kosten), alleen met een gelote rangorde. De uitkomst
+zegt welk deel van die portefeuilles het slechter deed dan `ai_rangorde`, en gaat
+mee in het Telegram-bericht.
+
+Een gelote rangorde verandert elke nacht helemaal, die van de AI niet. De gelote
+portefeuilles wisselen daardoor vaker en betalen meer kosten. Daarom staat de
+uitkomst er twee keer: met en zonder kosten voor de gelote portefeuilles. Het
+eerlijke getal ligt daartussen. Verkennend; de toets van de hoofdvraag blijft de
+vergelijking met `gelijk_ai`.
+
+Zelf uitrekenen kan ook, op een kopie met koersen: zie
+`scripts/willekeurige_controle.py`.
+
+### Wat bewust niet is gebouwd
+
+Uit het voorstel met 17 regelportefeuilles zijn er 6 geschrapt: een tweede
+trendregel op de 8 indexfondsen (zelfde idee als `trend_5_klassen`), dual momentum
+(alleen bronnen uit de tweede hand), de hoogste koers van 52 weken (op 30 grote
+aandelen bijna hetzelfde als momentum), wegen op schommeling en een schommeldoel
+voor SPY (de bron werkt met hefboom; zonder hefboom is het een andere strategie),
+en de maandwissel (de handelskosten kunnen het effect opeten).
+
+### Bronnen
+
+Van deze bronnen zijn samenvattingen en de pagina's hieronder gelezen, niet de
+volledige artikelen.
+
+* Faber, "A Quantitative Approach to Tactical Asset Allocation" (2007):
+  https://papers.ssrn.com/abstract=962461
+* Fama en French, de momentumfactor op basis van het rendement van maand 2 tot
+  en met 12 terug:
+  https://mba.tuck.dartmouth.edu/pages/faculty/ken.french/Data_Library/det_mom_factor.html
+* Blitz en van Vliet, "The Volatility Effect: Lower Risk without Lower Return"
+  (2007): https://papers.ssrn.com/abstract=980865
+* Liu en Tsyvinski, "Risks and Returns of Cryptocurrency" (2021):
+  https://www.nber.org/system/files/working_papers/w24877/w24877.pdf
+
+---
+
 ## De AI-analist
 
 ### Wat de AI doet, en wat niet
@@ -715,7 +840,7 @@ Bull, bear en risk manager zien ook zelf de nieuwskoppen, niet alleen de
 samenvatting. Alles wordt bewaard in de tabel `ai_besluiten`: de kengetallen,
 wat elke rol zei, en **welke nieuwskoppen de AI zag, met hun publicatietijd**.
 
-### Zes AI-portefeuilles
+### Zeven AI-portefeuilles
 
 Drie vragen de AI elke nacht om kansen (en kosten dus API-geld):
 
@@ -726,8 +851,8 @@ Drie vragen de AI elke nacht om kansen (en kosten dus API-geld):
 * **`ai_enkel`**: een enkele aanroep (Sonnet) die alles zelf afweegt, zonder
   debat. Voegt het debat iets toe?
 
-Drie zijn **afgeleid**: ze handelen op de kansen die er die nacht al zijn en
-roepen de API niet aan (`bot/ai/afgeleid.py`). Voor alle drie: 10% per positie,
+Vier zijn **afgeleid**: ze handelen op de kansen die er die nacht al zijn en
+roepen de API niet aan (`bot/ai/afgeleid.py`). Voor alle vier: 10% per positie,
 hooguit 10 posities, hooguit 2 crypto, en wisselen alleen na de houdtijd van 14
 kalenderdagen.
 
@@ -742,6 +867,8 @@ kalenderdagen.
 * **`ai_consensus`**: koopt alleen wat `ai_analist`, `ai_enkel` en
   `ai_controle_haiku` alle drie boven de basiskans zetten (precies op de
   basiskans telt niet). Niet altijd belegd.
+* **`ai_plus_regels`** (vanaf 30 november): de AI-rangorde en twee regels samen,
+  even zwaar. Zie "De extra portefeuilles".
 
 In een nacht waarin een bron niet alle symbolen kon beoordelen, doen de afgeleide
 portefeuilles niets: de rangorde zou dan scheef zijn naar wat toevallig wel
@@ -909,12 +1036,13 @@ paper-trading-bot/
 │   ├── volledigheid.py      zijn de koersen compleet genoeg om te handelen?
 │   ├── rapport.py           de cijfers van het weekrapport
 │   ├── meting.py            de meetmomenten van de hoofdvraag en de spelregels
+│   ├── willekeurig.py       de willekeurige controle (een berekening, geen portefeuilles)
 │   ├── weekrapport.py       het hele weekrapport
 │   ├── challenger.py        een verbetering eerlijk testen, en je akkoord
 │   ├── challenger_toets.py  de backtest die een voorstel eerst moet halen
 │   ├── dashboard.py       de export voor het dashboard (alleen resultaten)
 │   ├── data/                koersen, wisselkoers, nieuws en kwartaalcijfers
-│   ├── strategieen/         de strategieën en de meetlatten
+│   ├── strategieen/         de strategieën en de meetlatten (extra.py: de extra portefeuilles)
 │   └── ai/                  de AI-analist
 │       ├── kenmerken.py     de kengetallen die de code zelf uitrekent
 │       ├── rollen.py        de rollen: instructies en antwoordvorm
@@ -934,6 +1062,7 @@ paper-trading-bot/
 │   ├── stand.py             laat zien hoe het ervoor staat
 │   ├── ai_kosten.py         wat de AI echt kost
 │   ├── proefweek_verslag.py wat de AI in de proefweek deed
+│   ├── willekeurige_controle.py  de willekeurige controle zelf uitrekenen (op een kopie)
 │   ├── exporteer_dashboard.py  het dashboard bouwen (door GitHub, elke nacht)
 │   ├── omschakelen.py       nu omschakelen naar de echte meting (via GitHub)
 │   ├── backtest.py          de backtest
@@ -942,7 +1071,7 @@ paper-trading-bot/
 │   ├── zet_github_secrets.py  sleutels uit .env naar GitHub Secrets
 │   ├── slank_maken.py       database klein maken voor git (door GitHub)
 │   └── meld_fout.py         foutmelding naar Telegram (door GitHub)
-└── tests/                   422 tests
+└── tests/                   461 tests
 ```
 
 ### Op de lijst

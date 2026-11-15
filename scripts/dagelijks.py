@@ -494,8 +494,12 @@ def ronde(args) -> tuple[int, str | None]:
         con, cfg, markt, wk, begin=start, stil=False,
         met_ai=bool(cfg.get("ai", {}).get("actief")),
         met_challengers=True,
+        # De extra portefeuilles horen bij de echte meting, niet bij de proefweek.
+        met_extra=cfg.get("modus") != "proefweek",
     )
     print(f"{len(motor.deelnemers)} portefeuilles.")
+    for tekst in getattr(motor, "extra_overgeslagen", []):
+        waarschuwingen.append(f"LET OP: {tekst}")
 
     # Begin bij de oudste dag die nog niet voor iedereen af is. Een portefeuille
     # die nog nooit gedraaid heeft (zoals een nieuwe challenger) begint op zijn
@@ -549,6 +553,9 @@ def ronde(args) -> tuple[int, str | None]:
         motor.draai_periode(vanaf, tot, stil=True)
         if motor.overgeslagen_dagen:
             print(f"{motor.overgeslagen_dagen} dagstanden waren al verwerkt en overgeslagen.")
+        for tekst in motor.wachtend.values():
+            print(f"  {tekst}")
+            waarschuwingen.append(f"LET OP: {tekst}")
     else:
         print("Geen nieuwe koersdag voor de motor.")
 
@@ -560,6 +567,23 @@ def ronde(args) -> tuple[int, str | None]:
     gescoord = kalibratie.scoor(con, markt, cfg)
     if gescoord:
         print(f"{gescoord} kansen van de AI gescoord tegen wat er echt gebeurde.")
+
+    # ---- 4c. bij een meetmoment: de willekeurige controle (verkennend) ----
+    # Een berekening, geen portefeuilles. Nu, omdat alle koersen er nu zijn.
+    from bot import willekeurig
+
+    # Verkennend bijwerk: gaat hier iets mis, dan mag de rest van de nacht (de AI) er
+    # niet onder lijden. Duurt bij het laatste meetmoment ruim tien minuten.
+    try:
+        controle = willekeurig.bij_meetmoment(con, cfg, markt, tot)
+    except Exception as fout:  # noqa: BLE001
+        con.rollback()
+        controle = None
+        print(f"Willekeurige controle mislukt ({type(fout).__name__}: {fout}); de ronde gaat door.")
+        waarschuwingen.append(f"LET OP: de willekeurige controle is mislukt ({type(fout).__name__}).")
+    if controle:
+        print(f"\n{controle}")
+        args.berichten.append(controle)
 
     # ---- 5. de AI-analist ----
     ai_regels: list[str] = []

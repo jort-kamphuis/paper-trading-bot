@@ -47,6 +47,7 @@ def bouw_motor(
     stil: bool = True,
     met_ai: bool = False,
     met_challengers: bool = False,
+    met_extra: bool | str = False,
 ) -> Motor:
     """Maak de motor met alle regelstrategieën en de meetlatten.
 
@@ -114,7 +115,19 @@ def bouw_motor(
         from bot.ai.afgeleid import afgeleide_portefeuilles
 
         for p in afgeleide_portefeuilles(cfg):
-            motor.voeg_toe(AIStrategie(p["naam"], soort=p["soort"]), ai_lijst, gestart_op=begin)
+            # Een afgeleide met een eigen startdag (de combinatie) bestaat pas vanaf die dag.
+            start = max(begin, p["start"]) if p.get("start") else begin
+            if p.get("start") and (not markt.datums or markt.datums[-1] < start):
+                continue
+            motor.voeg_toe(AIStrategie(p["naam"], soort=p["soort"]), ai_lijst, gestart_op=start)
+
+    # ---- de extra portefeuilles ----
+    # Ze komen achteraan en krijgen hun eigen lijst mee; wat hierboven staat, verandert
+    # er niet door. met_extra=True: vanaf de startdag uit config.yaml (de dagelijkse
+    # ronde). Een datum: vanaf die dag (de backtest, als controle op bouwfouten).
+    if met_extra:
+        voeg_extra_toe(motor, cfg, markt, begin=begin if met_extra is True else str(met_extra),
+                       vanaf_config=met_extra is True, stil=stil)
 
     # ---- challengers ----
     if met_challengers:
@@ -134,3 +147,32 @@ def bouw_motor(
             motor.voeg_toe(exemplaar, aanwezig, gestart_op=gestart_op)
 
     return motor
+
+
+def voeg_extra_toe(motor: Motor, cfg: dict, markt: Markt, begin: str, vanaf_config: bool, stil: bool = True) -> list[str]:
+    """Zet de extra portefeuilles in de motor. Geeft terug wat is overgeslagen, en waarom."""
+    from bot.strategieen import extra
+
+    inst = extra.instellingen(cfg)
+    overgeslagen: list[str] = []
+    if not inst.get("actief"):
+        return overgeslagen
+    start = str(inst["start"]) if vanaf_config else begin
+    start = max(start, begin)
+    if not markt.datums or markt.datums[-1] < start:
+        return overgeslagen  # de startdag is nog niet bereikt: nog geen portefeuilles aanmaken
+    eigen = set(conf.extra_symbolen(cfg))
+    for p in extra.portefeuilles(cfg):
+        nodig = extra.nodig(cfg, p)
+        lijst = [s for s in nodig if markt.heeft(s)]
+        vast_lijstje = p.get("lijst") != "aandelen"  # een rangorde over de aandelen kan zonder een enkel aandeel
+        mist = [s for s in nodig if not markt.heeft(s)] if vast_lijstje else []
+        if mist or not lijst:
+            tekst = f"{p['naam']} overgeslagen: geen koersen voor {', '.join(mist) or 'zijn symbolen'}"
+            overgeslagen.append(tekst)
+            if not stil:
+                print(tekst)
+            continue
+        motor.voeg_toe(extra.maak(cfg, p), lijst, gestart_op=start, vereist=[s for s in nodig if s in eigen])
+    motor.extra_overgeslagen = overgeslagen
+    return overgeslagen

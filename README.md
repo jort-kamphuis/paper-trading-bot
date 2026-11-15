@@ -724,6 +724,8 @@ zien ze niet.
   portefeuille verder en wordt de positie gesloten tegen de laatste slotkoers,
   dezelfde regel als voor een verdwenen aandeel.
 * De extra portefeuilles staan in de proefweek uit.
+* In het weekrapport krijgen ze een regel elk: naam, rendement en het verschil met
+  hun eigen meetlat. De details staan op het dashboard.
 
 ### De willekeurige controle
 
@@ -1071,7 +1073,7 @@ paper-trading-bot/
 │   ├── zet_github_secrets.py  sleutels uit .env naar GitHub Secrets
 │   ├── slank_maken.py       database klein maken voor git (door GitHub)
 │   └── meld_fout.py         foutmelding naar Telegram (door GitHub)
-└── tests/                   461 tests
+└── tests/                   462 tests
 ```
 
 ### Op de lijst
@@ -1082,6 +1084,9 @@ paper-trading-bot/
   Bij een meting van 12 maanden moet dit dus in de eerste maanden opgelost zijn,
   bijvoorbeeld door de lange teksten per beoordeling apart of ingepakt op te
   slaan. Te beslissen en te bouwen in december.
+* **December 2026: de willekeurige controle op het dashboard.** De uitkomst staat nu
+  alleen in het Telegram-bericht van het meetmoment en in de database. Samen met
+  de database-groei oppakken; het eerste meetmoment is pas 23 februari 2027.
 
 ### Wanneer begint de meting
 

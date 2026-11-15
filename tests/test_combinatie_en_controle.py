@@ -294,3 +294,43 @@ def test_de_startdag_van_extra_en_combinatie_is_dezelfde():
     combi = [p for p in ECHT["ai"]["afgeleid"] if p["naam"] == "ai_plus_regels"][0]
     assert str(combi["start"]) == str(ECHT["extra"]["start"])
     assert date.fromisoformat(str(ECHT["extra"]["start"])) > date.fromisoformat(str(ECHT["meting"]["start"]))
+
+
+# ------------------------------------- het weekrapport: een regel per extra
+
+
+def test_het_weekrapport_geeft_de_extra_portefeuilles_een_regel_elk(con):
+    dagen = werkdagen(30, start="2026-11-30")
+    groei = {"momentum": 0.001, "gelijk_alle": 0.0005, "benchmark_spy": 0.0008, "trend_10mnd_spy": 0.0004,
+             "momentum_12_1": 0.002, "aandelen_vast": 0.001, "kas_staatspapier": 0.0001, "crypto_trend": 0.003}
+    for naam, g in groei.items():
+        nieuwe_portefeuille(naam, naam, INSTELLINGEN, gestart_op=dagen[0]).bewaar(con)
+        for i, d in enumerate(dagen):
+            w = 1000.0 * (1 + g) ** i
+            con.execute("INSERT INTO waarde (portefeuille, datum, kas_usd, posities_usd, totaal_usd) VALUES (?,?,?,?,?)",
+                        (naam, d, 0.0, w, w))
+    for d in dagen:
+        database.bewaar_koersen(con, [{"symbool": "SPY", "datum": d, "open": 1.0, "hoog": 1.0, "laag": 1.0,
+                                       "slot": 1.0, "volume": 1.0, "valuta": "USD", "bron": "test"}])
+    con.commit()
+
+    cijfers = rapport.alle_kerncijfers(con, ECHT, dagen[-1])
+    per = {k.portefeuille: k for k in cijfers}
+    assert per["trend_10mnd_spy"].extra and per["kas_staatspapier"].extra and not per["momentum"].extra
+    assert per["trend_10mnd_spy"].vergelijkingen == [] and per["trend_10mnd_spy"].eigen.tegen == "benchmark_spy"
+    assert per["momentum"].vergelijkingen, "de gewone portefeuilles houden hun volledige blok"
+
+    tekst = rapport.cijfers_als_tekst(cijfers, dagen[-1], dagen[0])
+    regels = tekst.splitlines()
+    kop = regels.index("Extra portefeuilles (verkennend, een regel elk; de details staan op het dashboard):")
+    extra = regels[kop + 1:kop + 6]
+    # Zijn eigen meetlat (btc_eth_vast) is er hier niet: dan de gewone meetlat, nog steeds ruw.
+    assert extra[0] == "  crypto_trend: rendement +9,1%, tegen gelijk_alle (kopen en vasthouden) +7,6 procentpunt"
+    assert extra[1] == "  momentum_12_1: rendement +6,0%, tegen aandelen_vast (even belegd) +3,0 procentpunt"
+    assert extra[2] == "  trend_10mnd_spy: rendement +1,2%, tegen benchmark_spy (kopen en vasthouden) -1,2 procentpunt"
+    assert extra[3] == "  aandelen_vast: rendement +2,9% (meetlat)" and extra[4] == "  kas_staatspapier: rendement +0,3% (meetlat)"
+    # Elke extra portefeuille staat er precies een keer in, en nergens als los blok.
+    for naam in ("trend_10mnd_spy", "momentum_12_1", "kas_staatspapier", "aandelen_vast", "crypto_trend"):
+        assert sum(1 for r in regels if r.strip().startswith(naam)) == 1, naam
+    # De gewone portefeuilles en meetlatten staan er nog volledig in.
+    assert "momentum" in regels and "  tegen SPY:" in tekst and "benchmark_spy" in regels

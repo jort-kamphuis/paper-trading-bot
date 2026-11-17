@@ -346,7 +346,9 @@ def test_herbevestiging_wordt_opgeslagen(con, cfg):
 
 def test_afgeleide_portefeuilles_uit_de_instellingen():
     namen = {p["naam"]: p for p in afgeleid.afgeleide_portefeuilles(ECHT)}
-    assert set(namen) == {"ai_rangorde", "ai_rangorde_omgekeerd", "ai_consensus", "ai_plus_regels"}
+    assert set(namen) == {"ai_rangorde", "ai_rangorde_omgekeerd", "ai_consensus", "ai_opus_rangorde",
+                          "ai_plus_regels"}
+    assert namen["ai_opus_rangorde"]["soort"] == "rangorde" and namen["ai_opus_rangorde"]["bronnen"] == ["ai_opus"]
     assert namen["ai_plus_regels"] == {"naam": "ai_plus_regels", "soort": "combinatie", "bronnen": ["ai_analist"],
                                        "start": "2026-11-30"}
     assert namen["ai_rangorde"]["start"] is None, "de hoofdvraag begint gewoon op de startdag van de meting"
@@ -367,7 +369,9 @@ def test_afgeleide_portefeuilles_in_de_proefweek():
                        omgeschakeld=False)
     assert proef["modus"] == "proefweek"
     namen = {p["naam"]: p for p in afgeleid.afgeleide_portefeuilles(proef)}
-    assert set(namen) == {"proef_ai_rangorde", "proef_ai_rangorde_omgekeerd", "proef_ai_consensus"}
+    assert set(namen) == {"proef_ai_rangorde", "proef_ai_rangorde_omgekeerd", "proef_ai_consensus",
+                          "proef_ai_opus_rangorde"}
+    assert namen["proef_ai_opus_rangorde"]["bronnen"] == ["proef_ai_opus"]
     echte = {p["naam"] for p in ronde_mod.ai_portefeuilles(proef, vandaag=date(2026, 11, 17))}
     assert all(set(p["bronnen"]) <= echte for p in namen.values())
     assert proef["meting"]["proef_ai_portefeuille"] == "proef_ai_rangorde"

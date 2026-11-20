@@ -334,3 +334,20 @@ def test_het_weekrapport_geeft_de_extra_portefeuilles_een_regel_elk(con):
         assert sum(1 for r in regels if r.strip().startswith(naam)) == 1, naam
     # De gewone portefeuilles en meetlatten staan er nog volledig in.
     assert "momentum" in regels and "  tegen SPY:" in tekst and "benchmark_spy" in regels
+
+
+def test_met_alles_erbij_zijn_er_zeventien_verkennende_portefeuilles():
+    """Zonder ai_opus (besluit van 18 november 2026): 11 tot 30 november, daarna 17. De grens is 0,05 gedeeld door dat aantal.
+
+    De telling van 11 na een hele ronde staat in tests/test_tegoed.py; hier de optelsom uit de instellingen.
+    """
+    regels = [n for n in ("momentum", "mean_reversion", "trend") if ECHT["strategieen"][n]["actief"]]
+    assert ECHT["strategieen"]["ook_op_ai_lijst"] is True
+    ai = [p["naam"] for p in ECHT["ai"]["portefeuilles"]]
+    hoofd = ECHT["meting"]["ai_portefeuille"]
+    afgeleiden = [p["naam"] for p in ECHT["ai"]["afgeleid"] if p["naam"] != hoofd]
+    extra = [p["naam"] for p in ECHT["extra"]["portefeuilles"] if p["naam"] not in rapport.MEETLATTEN]
+    assert not any("opus" in n for n in ai + afgeleiden)
+    voor_30_november = 2 * len(regels) + len(ai) + len([n for n in afgeleiden if n != "ai_plus_regels"])
+    assert voor_30_november == 11
+    assert voor_30_november + len(extra) + 1 == 17

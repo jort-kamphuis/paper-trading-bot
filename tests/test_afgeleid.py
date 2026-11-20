@@ -346,9 +346,8 @@ def test_herbevestiging_wordt_opgeslagen(con, cfg):
 
 def test_afgeleide_portefeuilles_uit_de_instellingen():
     namen = {p["naam"]: p for p in afgeleid.afgeleide_portefeuilles(ECHT)}
-    assert set(namen) == {"ai_rangorde", "ai_rangorde_omgekeerd", "ai_consensus", "ai_opus_rangorde",
-                          "ai_plus_regels"}
-    assert namen["ai_opus_rangorde"]["soort"] == "rangorde" and namen["ai_opus_rangorde"]["bronnen"] == ["ai_opus"]
+    # Geen ai_opus_rangorde: Opus zit sinds 18 november 2026 niet in de echte meting.
+    assert set(namen) == {"ai_rangorde", "ai_rangorde_omgekeerd", "ai_consensus", "ai_plus_regels"}
     assert namen["ai_plus_regels"] == {"naam": "ai_plus_regels", "soort": "combinatie", "bronnen": ["ai_analist"],
                                        "start": "2026-11-30"}
     assert namen["ai_rangorde"]["start"] is None, "de hoofdvraag begint gewoon op de startdag van de meting"

@@ -72,7 +72,7 @@ const VAST = {
   ai_analist: '#2962ff', proef_ai_mix: '#2962ff', ai_controle_haiku: '#26c6da', proef_ai_haiku: '#26c6da',
   ai_enkel: '#ab47bc', proef_ai_enkel: '#ab47bc', proef_ai_opus: '#f06292', ai_opus: '#f06292',
   ai_opus_rangorde: '#ff8a65', proef_ai_opus_rangorde: '#ff8a65',
-  ai_rangorde: '#448aff', proef_ai_rangorde: '#448aff', ai_rangorde_omgekeerd: '#ef5350', proef_ai_rangorde_omgekeerd: '#ef5350',
+  ai_rangorde: '#448aff', proef_ai_rangorde: '#448aff', ai_rangorde_gemiddeld: '#26c6da', ai_rangorde_omgekeerd: '#ef5350', proef_ai_rangorde_omgekeerd: '#ef5350',
   ai_consensus: '#7e57c2', proef_ai_consensus: '#7e57c2',
   momentum: '#66bb6a', mean_reversion: '#fdd835', trend: '#ff7043',
   momentum_ai: '#a5d6a7', mean_reversion_ai: '#fff59d', trend_ai: '#ffab91',

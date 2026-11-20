@@ -152,7 +152,7 @@ def test_de_proefweek_heeft_geen_combinatie_en_geen_extra_portefeuilles():
 
     proef = modus.laad(nu=datetime(2026, 11, 17, 0, 30, tzinfo=timezone.utc), overlay=modus.lees_proefweek(),
                        omgeschakeld=False)
-    assert "ai_plus_regels" not in {p["naam"] for p in afgeleid.afgeleide_portefeuilles(proef)}
+    assert not {"ai_plus_regels", "ai_rangorde_gemiddeld"} & {p["naam"] for p in afgeleid.afgeleide_portefeuilles(proef)}
     # De extra portefeuilles: de nachtronde zet ze in de proefweek uit (scripts/dagelijks.py).
     bron = (conf.PROJECT / "scripts" / "dagelijks.py").read_text(encoding="utf-8")
     assert 'met_extra=cfg.get("modus") != "proefweek"' in bron
@@ -336,8 +336,8 @@ def test_het_weekrapport_geeft_de_extra_portefeuilles_een_regel_elk(con):
     assert "momentum" in regels and "  tegen SPY:" in tekst and "benchmark_spy" in regels
 
 
-def test_met_alles_erbij_zijn_er_zeventien_verkennende_portefeuilles():
-    """Zonder ai_opus (besluit van 18 november 2026): 11 tot 30 november, daarna 17. De grens is 0,05 gedeeld door dat aantal.
+def test_met_alles_erbij_zijn_er_achttien_verkennende_portefeuilles():
+    """Zonder ai_opus (besluit van 18 november 2026): 11 tot 30 november, daarna 18. De grens is 0,05 gedeeld door dat aantal.
 
     De telling van 11 na een hele ronde staat in tests/test_tegoed.py; hier de optelsom uit de instellingen.
     """
@@ -348,6 +348,8 @@ def test_met_alles_erbij_zijn_er_zeventien_verkennende_portefeuilles():
     afgeleiden = [p["naam"] for p in ECHT["ai"]["afgeleid"] if p["naam"] != hoofd]
     extra = [p["naam"] for p in ECHT["extra"]["portefeuilles"] if p["naam"] not in rapport.MEETLATTEN]
     assert not any("opus" in n for n in ai + afgeleiden)
-    voor_30_november = 2 * len(regels) + len(ai) + len([n for n in afgeleiden if n != "ai_plus_regels"])
+    later = {p["naam"] for p in ECHT["ai"]["afgeleid"] if p.get("start")}
+    assert later == {"ai_plus_regels", "ai_rangorde_gemiddeld"}
+    voor_30_november = 2 * len(regels) + len(ai) + len([n for n in afgeleiden if n not in later])
     assert voor_30_november == 11
-    assert voor_30_november + len(extra) + 1 == 17
+    assert voor_30_november + len(extra) + len(later) == 18

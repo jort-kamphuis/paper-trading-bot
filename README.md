@@ -761,9 +761,10 @@ posities, en in 12 maanden schuift een verdeling weinig).
 | `fonds_momentum`, `fonds_lage_schommeling`, `fonds_kwaliteit`, `fonds_waarde` | 100% in MTUM, USMV, QUAL of VLUE | Wat iedereen kant-en-klaar kan kopen. Verslaan onze regels dit niet, dan is zelf bouwen zinloos |
 | `vijf_klassen_vast`, `btc_eth_vast`, `aandelen_vast` | De vijf klassen elk 20%; BTC en ETH elk 50%; de 30 aandelen gelijk verdeeld | De kopen-en-vasthouden-tegenhanger van elke regel hierboven |
 
-Meetlatten tellen niet mee in het aantal van de spelregels. Met de vijf regels en
-`ai_plus_regels` erbij zijn er 17 verkennende portefeuilles; de grens voor een
-winnaar is dan 0,05 gedeeld door 17 (tot 30 november: 11).
+Meetlatten tellen niet mee in het aantal van de spelregels. Met de vijf regels,
+`ai_plus_regels` en `ai_rangorde_gemiddeld` erbij zijn er 18 verkennende
+portefeuilles; de grens voor een winnaar is dan 0,05 gedeeld door 18 (tot 30
+november: 11).
 
 ### Een eigen lijst die de rest niet raakt
 
@@ -899,7 +900,7 @@ Bull, bear en risk manager zien ook zelf de nieuwskoppen, niet alleen de
 samenvatting. Alles wordt bewaard in de tabel `ai_besluiten`: de kengetallen,
 wat elke rol zei, en **welke nieuwskoppen de AI zag, met hun publicatietijd**.
 
-### Zeven AI-portefeuilles
+### Acht AI-portefeuilles
 
 Drie vragen de AI elke nacht om kansen (en kosten dus API-geld):
 
@@ -914,8 +915,8 @@ Een portefeuille op Opus 5.5 (`ai_opus`) zit er niet bij: in de proefweek gaf
 Opus bijna dezelfde kansen als de mix, tegen ongeveer $0,065 per symbool per dag
 in plaats van $0,025. Opus wordt apart getest, buiten de meting.
 
-Vier zijn **afgeleid**: ze handelen op de kansen die er die nacht al zijn en
-roepen de API niet aan (`bot/ai/afgeleid.py`). Voor alle vier: 10% per positie,
+Vijf zijn **afgeleid**: ze handelen op de kansen die er die nacht al zijn en
+roepen de API niet aan (`bot/ai/afgeleid.py`). Voor alle vijf: 10% per positie,
 hooguit 10 posities, hooguit 2 crypto, en wisselen alleen na de houdtijd van 14
 kalenderdagen.
 
@@ -932,6 +933,14 @@ kalenderdagen.
   basiskans telt niet). Niet altijd belegd.
 * **`ai_plus_regels`** (vanaf 30 november): de AI-rangorde en twee regels samen,
   even zwaar. Zie "De extra portefeuilles".
+* **`ai_rangorde_gemiddeld`** (vanaf 30 november, eerste trades op 1 december):
+  dezelfde regels als `ai_rangorde`, maar op het gemiddelde van de kansen van
+  `ai_analist`, `ai_enkel` en `ai_controle_haiku`. Toegevoegd op 20 november 2026,
+  nadat een experiment liet zien dat de top 10 van een enkele bron sterk wisselt
+  bij precies dezelfde invoer: van vijf herhalingen op 16 november zaten maar 3
+  symbolen elke keer in de top 10. Een gemiddelde over drie antwoorden hoort
+  rustiger te zijn. Verkennend, en gratis: de drie bronnen draaien toch al. De
+  hoofdvraag blijft `ai_rangorde` op de kansen van `ai_analist` alleen.
 
 In een nacht waarin een bron niet alle symbolen kon beoordelen, doen de afgeleide
 portefeuilles niets: de rangorde zou dan scheef zijn naar wat toevallig wel

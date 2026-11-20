@@ -17,8 +17,14 @@ extra: ze lezen wat er die nacht al in de tabel ai_besluiten staat.
   momentum (rendement van 12 tot 1 maand geleden) en een kwart de plek op lage
   schommeling (3 jaar). Altijd belegd in de beste 10. Voegt de AI iets toe aan
   regels, of regels aan de AI? Start later dan de rest (zie 'start' in config.yaml).
+* rangorde_gemiddeld: dezelfde regels als de rangorde, maar op het GEMIDDELDE van
+  de kansen van meerdere bronnen (het debat, de enkele aanroep en Haiku). Waarom:
+  bij vijf keer dezelfde invoer bleek de top 10 van een enkele bron sterk te
+  wisselen (experiment van november 2026: maar 3 van de 10 elke keer dezelfde). Een
+  gemiddelde over drie onafhankelijke antwoorden is rustiger. Verkennend; de
+  hoofdvraag blijft de gewone rangorde op een bron. Start later dan de rest.
 
-Voor alle drie: 10% per positie, hooguit 10 posities, hooguit 2 crypto, en wisselen
+Voor allemaal: 10% per positie, hooguit 10 posities, hooguit 2 crypto, en wisselen
 alleen na de houdtijd van 14 kalenderdagen. Staat een positie dan nog in de
 doelgroep, dan blijft hij (herbevestigd); anders gaat hij eruit.
 
@@ -51,7 +57,8 @@ RANGORDE = "rangorde"
 OMGEKEERD = "rangorde_omgekeerd"
 CONSENSUS = "consensus"
 COMBINATIE = "combinatie"
-SOORTEN = (RANGORDE, OMGEKEERD, CONSENSUS, COMBINATIE)
+GEMIDDELD = "rangorde_gemiddeld"
+SOORTEN = (RANGORDE, OMGEKEERD, CONSENSUS, COMBINATIE, GEMIDDELD)
 
 
 def afgeleide_portefeuilles(cfg: dict) -> list[dict]:
@@ -232,6 +239,48 @@ def kies_consensus(
                    max_posities, kopen_toegestaan, altijd_vol=False)
 
 
+def kies_rangorde_gemiddeld(
+    per_bron: dict[str, dict[str, Beoordeling]],
+    posities: dict[str, Positie],
+    wachtende_kopen: set[str],
+    wachtende_verkopen: set[str],
+    datum: str,
+    regels: dict,
+    max_posities: int,
+    basiskansen: dict | None,
+    kopen_toegestaan: bool = True,
+) -> Uitkomst:
+    """De rangorde op het gemiddelde van de bronnen; verder precies de regels van kies_rangorde.
+
+    Per symbool het gemiddelde van de voorsprong (kans min basiskans) over alle bronnen.
+    Bij een gelijk gemiddelde beslist het gemiddelde van 'verwachting gedeeld door de
+    dagschommeling', en daarna de naam. Een symbool doet alleen mee als ELKE bron er
+    een bruikbare kans voor heeft.
+    """
+    bronnen = list(per_bron)
+    rijen: list[tuple[str, float, float]] = []
+    gemiddelde_kans: dict[str, float] = {}
+    for symbool in sorted(set.intersection(*[set(d) for d in per_bron.values()]) if per_bron else set()):
+        lijst = [per_bron[bron][symbool] for bron in bronnen]
+        if not all(x.bruikbaar for x in lijst):
+            continue
+        v = sum(voorsprong(x, regels, basiskansen) for x in lijst) / len(lijst)
+        tweede = sum(beslisregel._verwacht_per_schommeling(x) for x in lijst) / len(lijst)
+        rijen.append((symbool, round(v, 6), tweede))
+        gemiddelde_kans[symbool] = sum(float(x.kans) for x in lijst) / len(lijst)
+    rijen.sort(key=lambda r: (-r[1], -r[2], r[0]))
+    volgorde = [s for s, _, _ in rijen]
+    redenen = {}
+    for plek, (s, v, _) in enumerate(rijen, 1):
+        los = ", ".join(f"{bron} {getal(per_bron[bron][s].kans, 2)}" for bron in bronnen)
+        redenen[s] = (
+            f"rangorde op het gemiddelde: plek {plek} van {len(rijen)}, gemiddelde kans "
+            f"{getal(gemiddelde_kans[s], 3)} ({los}), verschil met de basiskans {getal(v, 3, teken=True)}"
+        )
+    return _wissel(volgorde, redenen, posities, wachtende_kopen, wachtende_verkopen, datum, regels,
+                   max_posities, kopen_toegestaan, altijd_vol=True)
+
+
 # ------------------------------------------------- de AI en regels samen
 
 
@@ -356,6 +405,8 @@ def werk_bij(
     )
     if afgeleide["soort"] == CONSENSUS:
         keuze = kies_consensus(per_bron, **gedeeld)
+    elif afgeleide["soort"] == GEMIDDELD:
+        keuze = kies_rangorde_gemiddeld(per_bron, **gedeeld)
     elif afgeleide["soort"] == COMBINATIE:
         bron = per_bron[afgeleide["bronnen"][0]]
         keuze = kies_combinatie(bron, regelscores(markt, list(bron), datum), **gedeeld)

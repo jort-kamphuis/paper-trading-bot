@@ -271,6 +271,12 @@ ai:
     # maand), een kwart lage schommeling (3 jaar). Altijd de beste 10. Begint samen
     # met de extra portefeuilles (zie 'extra' hierboven).
     - {naam: ai_plus_regels,        soort: combinatie,         bron: ai_analist, start: "2026-11-30"}
+    # De rangorde op het GEMIDDELDE van drie bronnen, met verder precies de regels van
+    # ai_rangorde. Toegevoegd op 20 november 2026: bij vijf keer dezelfde invoer
+    # wisselde de top 10 van een enkele bron sterk (maar 3 van de 10 elke keer
+    # dezelfde). Verkennend; de hoofdvraag blijft ai_rangorde op ai_analist. Begint
+    # samen met de extra portefeuilles: beslisdag 30 november, eerste trades 1 december.
+    - {naam: ai_rangorde_gemiddeld, soort: rangorde_gemiddeld, bronnen: [ai_analist, ai_enkel, ai_controle_haiku], start: "2026-11-30"}
 
   # Welk model elke rol gebruikt. De kengetallen rekent de code zelf uit; daar
   # is geen model meer voor nodig.

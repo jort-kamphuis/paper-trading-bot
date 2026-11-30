@@ -45,6 +45,10 @@ class Deelnemer:
     portefeuille: Portefeuille
     symbolen: list[str]
     wachtrij: list[WachtendeOrder] = field(default_factory=list)
+    # Alleen voor de extra portefeuilles: fondsen buiten de gewone lijst die deze
+    # portefeuille nodig heeft. Ontbreekt daar op een beursdag een koers, dan wacht
+    # deze portefeuille (en alleen deze) tot de koers er is.
+    vereist: list[str] = field(default_factory=list)
 
 
 class Motor:
@@ -60,11 +64,14 @@ class Motor:
         # splitsing die niet te plaatsen was).
         self.problemen: list[str] = []
         self.kalender_symbool = (cfg.get("rapport") or {}).get("kalender_symbool", "SPY")
+        # Extra portefeuilles die in deze ronde op een koers wachten (zie _wacht_op_koers).
+        self.wachtend: dict[str, str] = {}
 
     # ---------- opzetten ----------
 
     def voeg_toe(
-        self, strategie: Strategie, symbolen: list[str], gestart_op: str | None = None
+        self, strategie: Strategie, symbolen: list[str], gestart_op: str | None = None,
+        vereist: list[str] | None = None,
     ) -> Deelnemer:
         """Zet een strategie klaar met zijn portefeuille en zijn wachtrij."""
         instellingen = self.cfg["algemeen"]
@@ -82,7 +89,8 @@ class Motor:
             self.con.commit()
         # De meetlatten hebben geen grens op het aantal posities; de rest wel.
         pf.max_posities = getattr(strategie, "max_posities", pf.max_posities)
-        deelnemer = Deelnemer(strategie=strategie, portefeuille=pf, symbolen=list(symbolen))
+        deelnemer = Deelnemer(strategie=strategie, portefeuille=pf, symbolen=list(symbolen),
+                              vereist=list(vereist or []))
         deelnemer.wachtrij = self._lees_wachtrij(naam)
         self.deelnemers.append(deelnemer)
         return deelnemer
@@ -159,6 +167,8 @@ class Motor:
                 if database.dag_is_verwerkt(self.con, naam, datum):
                     self.overgeslagen_dagen += 1
                     continue
+                if deelnemer.vereist and self._wacht_op_koers(deelnemer, datum):
+                    continue
                 # Eerst dividend en splitsingen, dan pas de orders: wie op de
                 # ochtend van de ex-datum verkoopt, had het aandeel ervoor nog,
                 # en een verkoop na een splitsing gaat over het nieuwe aantal.
@@ -177,6 +187,45 @@ class Motor:
             self.con.rollback()
             self._herstel_na_storing()
             raise
+
+    def _wacht_op_koers(self, deelnemer: Deelnemer, datum: str) -> bool:
+        """Moet deze extra portefeuille wachten omdat een eigen fonds vandaag geen koers heeft?
+
+        De gewone lijst wordt vooraf gecontroleerd (bot/volledigheid.py): ontbreekt
+        daar iets, dan handelt niemand. De fondsen van de extra portefeuilles vallen
+        daar bewust buiten. Hier geldt daarom per portefeuille: ontbreekt op een
+        beursdag de koers van een eigen fonds omdat de koersen van dat fonds nog
+        niet zo ver zijn, dan wordt deze dag (en alles erna) voor deze portefeuille
+        niet verwerkt. De volgende ronde haalt het in.
+
+        Wachten doet hij niet eeuwig. Heeft het fonds al een latere koers, dan komt
+        de ontbrekende dag niet meer: verder met de laatst bekende koers. En loopt
+        het fonds al zoveel beursdagen achter als de grens voor een verdwenen
+        aandeel, dan gaat de portefeuille verder zonder (een positie wordt gesloten).
+        """
+        from bot import volledigheid
+
+        naam = deelnemer.portefeuille.naam
+        if naam in self.wachtend:
+            return True  # een eerdere dag ontbrak al: de dagen erna niet in de verkeerde volgorde verwerken
+        if not self.markt.heeft(self.kalender_symbool) or not self.markt.is_handelsdag(self.kalender_symbool, datum):
+            return False
+        grens = volledigheid.verdwenen_grens(self.cfg)
+        laatste_beursdag = self.markt.handelsdagen_van(self.kalender_symbool)[-1]
+        for symbool in deelnemer.vereist:
+            if self.markt.bar(symbool, datum) is not None:
+                continue
+            eigen = self.markt.handelsdagen_van(symbool)
+            if eigen and eigen[-1] > datum:
+                continue  # er is al een latere koers: deze dag komt niet meer
+            gemist = (
+                volledigheid.gemiste_beursdagen(self.markt, symbool, laatste_beursdag, self.kalender_symbool)
+                if eigen else 0
+            )
+            if gemist < grens:
+                self.wachtend[naam] = f"{naam}: geen koers voor {symbool} op {datum}; deze portefeuille wacht"
+                return True
+        return False
 
     def _herstel_na_storing(self) -> None:
         """Lees alle portefeuilles en wachtrijen opnieuw uit de database."""

@@ -347,7 +347,14 @@ def test_herbevestiging_wordt_opgeslagen(con, cfg):
 def test_afgeleide_portefeuilles_uit_de_instellingen():
     namen = {p["naam"]: p for p in afgeleid.afgeleide_portefeuilles(ECHT)}
     # Geen ai_opus_rangorde: Opus zit sinds 18 november 2026 niet in de echte meting.
-    assert set(namen) == {"ai_rangorde", "ai_rangorde_omgekeerd", "ai_consensus"}
+    assert set(namen) == {"ai_rangorde", "ai_rangorde_omgekeerd", "ai_consensus", "ai_plus_regels",
+                          "ai_rangorde_gemiddeld"}
+    assert namen["ai_rangorde_gemiddeld"] == {
+        "naam": "ai_rangorde_gemiddeld", "soort": "rangorde_gemiddeld",
+        "bronnen": ["ai_analist", "ai_enkel", "ai_controle_haiku"], "start": "2026-11-30"}
+    assert namen["ai_plus_regels"] == {"naam": "ai_plus_regels", "soort": "combinatie", "bronnen": ["ai_analist"],
+                                       "start": "2026-11-30"}
+    assert namen["ai_rangorde"]["start"] is None, "de hoofdvraag begint gewoon op de startdag van de meting"
     assert namen["ai_rangorde"]["bronnen"] == ["ai_analist"] == namen["ai_rangorde_omgekeerd"]["bronnen"]
     assert namen["ai_consensus"]["bronnen"] == ["ai_analist", "ai_enkel", "ai_controle_haiku"]
     # De bronnen zijn echte AI-portefeuilles, en de hoofdvraag wijst naar de rangorde.

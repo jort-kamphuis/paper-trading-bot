@@ -55,6 +55,29 @@ def main() -> int:
     for symbool, reden in redenen.items():
         print(f"  LET OP: geen data voor {symbool}, ook niet na herkansing ({reden})")
 
+    # ---- extra fondsen (alleen voor de extra portefeuilles) ----
+    # Apart opgehaald, zodat een storing hier de gewone lijst niet raakt. Lukt het
+    # niet, dan wachten alleen de extra portefeuilles die het fonds nodig hebben.
+    extra = [s for s in conf.extra_symbolen(cfg) if s not in aandelen]
+    if extra:
+        print(f"\nExtra fondsen ophalen ({len(extra)} symbolen)...")
+        try:
+            start_extra = start_vol
+            if not args.alles:
+                laatsten = [database.laatste_koersdatum(con, s) for s in extra]
+                if all(laatsten) and laatsten:
+                    oudste = min(d for d in laatsten if d)
+                    start_extra = max(start_vol, (date.fromisoformat(oudste) - timedelta(days=5)).isoformat())
+            rijen, redenen = mod_koersen.haal_aandelen_met_herkansing(extra, start=start_extra, eind=morgen)
+            aantal = database.bewaar_koersen(con, rijen)
+            print(f"  {aantal} dagkoersen opgeslagen voor {len({r['symbool'] for r in rijen})} extra fondsen")
+            for symbool, reden in redenen.items():
+                print(f"  LET OP: geen data voor het extra fonds {symbool} ({reden}); "
+                      f"alleen de extra portefeuilles die het gebruiken wachten.")
+        except Exception as fout:  # noqa: BLE001
+            print(f"  LET OP: extra fondsen niet opgehaald ({type(fout).__name__}); "
+                  f"alleen de extra portefeuilles wachten.")
+
     # ---- crypto ----
     print(f"\nCrypto ophalen ({len(crypto)} paren)...")
     start_crypto = start_vol
@@ -92,7 +115,7 @@ def main() -> int:
     # ---- onaffe dagen weg ----
     weg = database.verwijder_onaffe_dagen(
         con,
-        aandelen,
+        aandelen + extra,
         crypto,
         onaf_aandelen=mod_koersen.eerste_onaffe_dag_aandelen(),
         onaf_crypto=mod_koersen.eerste_onaffe_dag_crypto(),

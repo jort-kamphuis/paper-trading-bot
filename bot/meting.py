@@ -92,7 +92,8 @@ def verkennend(
 ) -> dict:
     """De spelregel voor de verkennende portefeuilles: kandidaat of winnaar.
 
-    Per periode de vergelijking met de eigen meetlat, even belegd. De grens is
+    Per periode de vergelijking met de eigen meetlat: even belegd, of ruw voor de
+    trendregels (die kiezen juist wanneer ze belegd zijn). De grens is
     0,05 gedeeld door het aantal verkennende portefeuilles. Alleen afgeronde
     periodes tellen voor 'kandidaat' en 'winnaar'; de lopende periode is een tussenstand.
     """
@@ -111,7 +112,7 @@ def verkennend(
             if not van or tot < van:
                 continue
             af = tot >= einde
-            v = rapport.vergelijk_even_belegd(con, naam, meetlat, min(tot, einde), kal, van=van) if meetlat else None
+            v = rapport.vergelijk_met_meetlat(con, naam, meetlat, min(tot, einde), kal, van=van) if meetlat else None
             gehaald = bool(
                 v is not None and grens is not None and v.verschil_pp > 0
                 and v.p_waarde is not None and v.p_waarde <= grens

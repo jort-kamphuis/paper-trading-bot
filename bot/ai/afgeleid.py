@@ -12,8 +12,19 @@ extra: ze lezen wat er die nacht al in de tabel ai_besluiten staat.
   De controle: als de rangorde iets betekent, hoort deze het slechter te doen.
 * consensus: koopt alleen wat alle bronnen (debat, enkele aanroep, Haiku) boven de
   basiskans zetten. Niet altijd belegd.
+* combinatie: de rangorde van de AI en twee regels uit de literatuur, even zwaar.
+  De helft van de score is de plek in de AI-rangorde, een kwart de plek op
+  momentum (rendement van 12 tot 1 maand geleden) en een kwart de plek op lage
+  schommeling (3 jaar). Altijd belegd in de beste 10. Voegt de AI iets toe aan
+  regels, of regels aan de AI? Start later dan de rest (zie 'start' in config.yaml).
+* rangorde_gemiddeld: dezelfde regels als de rangorde, maar op het GEMIDDELDE van
+  de kansen van meerdere bronnen (het debat, de enkele aanroep en Haiku). Waarom:
+  bij vijf keer dezelfde invoer bleek de top 10 van een enkele bron sterk te
+  wisselen (experiment van november 2026: maar 3 van de 10 elke keer dezelfde). Een
+  gemiddelde over drie onafhankelijke antwoorden is rustiger. Verkennend; de
+  hoofdvraag blijft de gewone rangorde op een bron. Start later dan de rest.
 
-Voor alle drie: 10% per positie, hooguit 10 posities, hooguit 2 crypto, en wisselen
+Voor allemaal: 10% per positie, hooguit 10 posities, hooguit 2 crypto, en wisselen
 alleen na de houdtijd van 14 kalenderdagen. Staat een positie dan nog in de
 doelgroep, dan blijft hij (herbevestigd); anders gaat hij eruit.
 
@@ -45,7 +56,9 @@ from bot.tekst import getal
 RANGORDE = "rangorde"
 OMGEKEERD = "rangorde_omgekeerd"
 CONSENSUS = "consensus"
-SOORTEN = (RANGORDE, OMGEKEERD, CONSENSUS)
+COMBINATIE = "combinatie"
+GEMIDDELD = "rangorde_gemiddeld"
+SOORTEN = (RANGORDE, OMGEKEERD, CONSENSUS, COMBINATIE, GEMIDDELD)
 
 
 def afgeleide_portefeuilles(cfg: dict) -> list[dict]:
@@ -58,7 +71,8 @@ def afgeleide_portefeuilles(cfg: dict) -> list[dict]:
         if soort not in SOORTEN:
             raise ValueError(f"onbekende soort afgeleide portefeuille: {soort}")
         bronnen = [str(b) for b in (p.get("bronnen") or [p["bron"]])]
-        uit.append({"naam": str(p["naam"]), "soort": soort, "bronnen": bronnen})
+        uit.append({"naam": str(p["naam"]), "soort": soort, "bronnen": bronnen,
+                    "start": str(p["start"]) if p.get("start") else None})
     return uit
 
 
@@ -225,6 +239,103 @@ def kies_consensus(
                    max_posities, kopen_toegestaan, altijd_vol=False)
 
 
+def kies_rangorde_gemiddeld(
+    per_bron: dict[str, dict[str, Beoordeling]],
+    posities: dict[str, Positie],
+    wachtende_kopen: set[str],
+    wachtende_verkopen: set[str],
+    datum: str,
+    regels: dict,
+    max_posities: int,
+    basiskansen: dict | None,
+    kopen_toegestaan: bool = True,
+) -> Uitkomst:
+    """De rangorde op het gemiddelde van de bronnen; verder precies de regels van kies_rangorde.
+
+    Per symbool het gemiddelde van de voorsprong (kans min basiskans) over alle bronnen.
+    Bij een gelijk gemiddelde beslist het gemiddelde van 'verwachting gedeeld door de
+    dagschommeling', en daarna de naam. Een symbool doet alleen mee als ELKE bron er
+    een bruikbare kans voor heeft.
+    """
+    bronnen = list(per_bron)
+    rijen: list[tuple[str, float, float]] = []
+    gemiddelde_kans: dict[str, float] = {}
+    for symbool in sorted(set.intersection(*[set(d) for d in per_bron.values()]) if per_bron else set()):
+        lijst = [per_bron[bron][symbool] for bron in bronnen]
+        if not all(x.bruikbaar for x in lijst):
+            continue
+        v = sum(voorsprong(x, regels, basiskansen) for x in lijst) / len(lijst)
+        tweede = sum(beslisregel._verwacht_per_schommeling(x) for x in lijst) / len(lijst)
+        rijen.append((symbool, round(v, 6), tweede))
+        gemiddelde_kans[symbool] = sum(float(x.kans) for x in lijst) / len(lijst)
+    rijen.sort(key=lambda r: (-r[1], -r[2], r[0]))
+    volgorde = [s for s, _, _ in rijen]
+    redenen = {}
+    for plek, (s, v, _) in enumerate(rijen, 1):
+        los = ", ".join(f"{bron} {getal(per_bron[bron][s].kans, 2)}" for bron in bronnen)
+        redenen[s] = (
+            f"rangorde op het gemiddelde: plek {plek} van {len(rijen)}, gemiddelde kans "
+            f"{getal(gemiddelde_kans[s], 3)} ({los}), verschil met de basiskans {getal(v, 3, teken=True)}"
+        )
+    return _wissel(volgorde, redenen, posities, wachtende_kopen, wachtende_verkopen, datum, regels,
+                   max_posities, kopen_toegestaan, altijd_vol=True)
+
+
+# ------------------------------------------------- de AI en regels samen
+
+
+def regelscores(markt: Markt, symbolen: list[str], datum: str) -> dict[str, tuple[float, float]]:
+    """Per symbool: het rendement van 12 tot 1 maand geleden (%), en de dagschommeling over 3 jaar (%).
+
+    Alleen symbolen waarvoor allebei te berekenen zijn.
+    """
+    uit: dict[str, tuple[float, float]] = {}
+    for s in symbolen:
+        jaar = markt.kalender_rendement(s, datum, 365)
+        maand = markt.kalender_rendement(s, datum, 30)
+        schommeling = markt.kalender_schommeling(s, datum, 1095)
+        if jaar is None or maand is None or schommeling is None or maand <= -100.0:
+            continue
+        uit[s] = (100.0 * ((1.0 + jaar / 100.0) / (1.0 + maand / 100.0) - 1.0), schommeling)
+    return uit
+
+
+def _punten(volgorde: list[str]) -> dict[str, float]:
+    """Van een volgorde (de beste eerst) naar punten: 1 voor de beste, 0 voor de laatste."""
+    n = len(volgorde)
+    return {s: (1.0 if n == 1 else 1.0 - i / (n - 1)) for i, s in enumerate(volgorde)}
+
+
+def kies_combinatie(
+    beoordelingen: dict[str, Beoordeling],
+    scores: dict[str, tuple[float, float]],
+    posities: dict[str, Positie],
+    wachtende_kopen: set[str],
+    wachtende_verkopen: set[str],
+    datum: str,
+    regels: dict,
+    max_posities: int,
+    basiskansen: dict | None,
+    kopen_toegestaan: bool = True,
+) -> Uitkomst:
+    """De helft AI-rangorde, een kwart momentum, een kwart lage schommeling. Altijd belegd in de beste 10."""
+    mee = {s: b for s, b in beoordelingen.items() if b.bruikbaar and s in scores}
+    ai = _punten([s for s, _ in rangschik(mee, regels, basiskansen)])
+    momentum = _punten(sorted(mee, key=lambda s: (-scores[s][0], s)))
+    rustig = _punten(sorted(mee, key=lambda s: (scores[s][1], s)))
+    totaal = {s: 0.5 * ai[s] + 0.25 * momentum[s] + 0.25 * rustig[s] for s in mee}
+    volgorde = sorted(mee, key=lambda s: (-round(totaal[s], 9), s))
+    redenen = {
+        s: (
+            f"combinatie: plek {plek} van {len(volgorde)}, score {getal(totaal[s], 2)} "
+            f"(AI {getal(ai[s], 2)}, momentum {getal(momentum[s], 2)}, lage schommeling {getal(rustig[s], 2)})"
+        )
+        for plek, s in enumerate(volgorde, 1)
+    }
+    return _wissel(volgorde, redenen, posities, wachtende_kopen, wachtende_verkopen, datum, regels,
+                   max_posities, kopen_toegestaan, altijd_vol=True)
+
+
 # ------------------------------------------------------------------ de ronde
 
 
@@ -266,6 +377,8 @@ def werk_bij(
     pf = Portefeuille.uit_database(con, naam, cfg["algemeen"])
     if pf is None:
         return Uitkomst(portefeuille=naam, overgeslagen=f"portefeuille {naam} bestaat nog niet")
+    if pf.gestart_op and datum < pf.gestart_op:
+        return Uitkomst(portefeuille=naam, overgeslagen=f"begint pas op {pf.gestart_op}")
 
     regels = cfg["ai"]["beslisregel"]
     basiskansen = cfg["ai"].get("basiskansen")
@@ -292,6 +405,11 @@ def werk_bij(
     )
     if afgeleide["soort"] == CONSENSUS:
         keuze = kies_consensus(per_bron, **gedeeld)
+    elif afgeleide["soort"] == GEMIDDELD:
+        keuze = kies_rangorde_gemiddeld(per_bron, **gedeeld)
+    elif afgeleide["soort"] == COMBINATIE:
+        bron = per_bron[afgeleide["bronnen"][0]]
+        keuze = kies_combinatie(bron, regelscores(markt, list(bron), datum), **gedeeld)
     else:
         keuze = kies_rangorde(per_bron[afgeleide["bronnen"][0]], omgekeerd=afgeleide["soort"] == OMGEKEERD, **gedeeld)
 

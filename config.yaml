@@ -138,6 +138,65 @@ wisselkoers:
   # Alleen voor de weergave: dollars omrekenen naar euro's.
   symbool: EURUSD=X
 
+# ---------------------------------------------------------------------------
+# De extra portefeuilles (bot/strategieen/extra.py). Allemaal verkennend; ze
+# horen niet bij de hoofdvraag. Ze beginnen samen op 'start': de beslisdag is
+# maandag 30 november 2026 (de laatste beursdag van de maand), de eerste trades
+# zijn op 1 december. De instellingen zijn de standaard uit de bron en zijn niet
+# afgesteld op een backtest.
+#
+# 'symbolen' zijn fondsen die alleen hier worden gebruikt. Ze staan met opzet niet
+# in de watchlist hierboven: de bestaande portefeuilles en de koerscontrole zien
+# ze niet. Ontbreekt er een koers, dan wacht alleen de portefeuille die dat fonds
+# nodig heeft.
+#   BIL  kortlopend Amerikaans staatspapier (1 tot 3 maanden)
+#   AGG  Amerikaanse obligaties, breed
+#   IEF  Amerikaanse staatsobligaties, 7 tot 10 jaar
+#   VNQ  Amerikaans vastgoed
+#   DBC  grondstoffen, breed
+#   MTUM, USMV, QUAL, VLUE  factorfondsen: momentum, lage schommeling, kwaliteit, waarde
+extra:
+  actief: true
+  start: "2026-11-30"
+  symbolen: [BIL, AGG, IEF, VNQ, DBC, MTUM, USMV, QUAL, VLUE]
+  portefeuilles:
+    # ---- regels ----
+    # Faber 2007: maandslot boven het gemiddelde van 10 maanden, anders kas.
+    # 'vergelijking: ruw': deze regels kiezen WANNEER ze belegd zijn, dus ze worden
+    # vergeleken met kopen en vasthouden van hetzelfde, niet 'even belegd'.
+    - {naam: trend_10mnd_spy, soort: trend_maand, symbolen: [SPY], maanden: 10,
+       meetlat: benchmark_spy, vergelijking: ruw}
+    # De vijf klassen van Faber: Amerikaanse aandelen, buitenlandse aandelen,
+    # obligaties, vastgoed, grondstoffen. Elk 20%, elk apart volgens dezelfde regel.
+    - {naam: trend_5_klassen, soort: trend_maand, symbolen: [SPY, VEA, IEF, VNQ, DBC], maanden: 10,
+       meetlat: vijf_klassen_vast, vergelijking: ruw}
+    # Naar Liu en Tsyvinski 2021. De bron beschrijft dat een goede week bij crypto
+    # vaak wordt gevolgd door goede weken; deze handelsregel (7 dagen, boven nul,
+    # wekelijks) is onze eigen vertaling daarvan.
+    - {naam: crypto_trend, soort: trend_week, symbolen: [BTC/USDT, ETH/USDT], terugblik_dagen: 7,
+       meetlat: btc_eth_vast, vergelijking: ruw}
+    # De standaard van Fama en French (naar Jegadeesh en Titman 1993): rendement van
+    # 12 tot 1 maand geleden. De bron neemt de beste 30% van alle aandelen; hier de
+    # beste 10 van de 30 aandelen op de lijst.
+    - {naam: momentum_12_1, soort: momentum_12_1, lijst: aandelen, top: 10, meetlat: aandelen_vast}
+    # Blitz en van Vliet 2007: de laagste schommeling over de afgelopen 3 jaar. De
+    # bron neemt het laagste tiende deel; hier de 10 rustigste van de 30 aandelen.
+    - {naam: lage_schommeling, soort: lage_schommeling, lijst: aandelen, top: 10, terugblik_dagen: 1095,
+       meetlat: aandelen_vast}
+    # ---- meetlatten: een keer kopen en vasthouden ----
+    - {naam: kas_staatspapier,       soort: vast, gewichten: {BIL: 1.0}}
+    # Zonder herwegen: de nep-broker verkoopt alleen hele posities, en in 12 maanden
+    # schuift de verhouding weinig.
+    - {naam: zestig_veertig,         soort: vast, gewichten: {SPY: 0.6, AGG: 0.4}}
+    - {naam: fonds_momentum,         soort: vast, gewichten: {MTUM: 1.0}}
+    - {naam: fonds_lage_schommeling, soort: vast, gewichten: {USMV: 1.0}}
+    - {naam: fonds_kwaliteit,        soort: vast, gewichten: {QUAL: 1.0}}
+    - {naam: fonds_waarde,           soort: vast, gewichten: {VLUE: 1.0}}
+    # De kopen-en-vasthouden-tegenhangers van de regels hierboven.
+    - {naam: vijf_klassen_vast, soort: vast, gewichten: {SPY: 0.2, VEA: 0.2, IEF: 0.2, VNQ: 0.2, DBC: 0.2}}
+    - {naam: btc_eth_vast,      soort: vast, gewichten: {BTC/USDT: 0.5, ETH/USDT: 0.5}}
+    - {naam: aandelen_vast,     soort: vast, lijst: aandelen}
+
 # Gangbare instellingen, NIET afgesteld op de backtest.
 strategieen:
   momentum:
@@ -208,6 +267,16 @@ ai:
     - {naam: ai_rangorde,           soort: rangorde,           bron: ai_analist}
     - {naam: ai_rangorde_omgekeerd, soort: rangorde_omgekeerd, bron: ai_analist}
     - {naam: ai_consensus,          soort: consensus,          bronnen: [ai_analist, ai_enkel, ai_controle_haiku]}
+    # De AI en regels samen: de helft de AI-rangorde, een kwart momentum (12 tot 1
+    # maand), een kwart lage schommeling (3 jaar). Altijd de beste 10. Begint samen
+    # met de extra portefeuilles (zie 'extra' hierboven).
+    - {naam: ai_plus_regels,        soort: combinatie,         bron: ai_analist, start: "2026-11-30"}
+    # De rangorde op het GEMIDDELDE van drie bronnen, met verder precies de regels van
+    # ai_rangorde. Toegevoegd op 20 november 2026: bij vijf keer dezelfde invoer
+    # wisselde de top 10 van een enkele bron sterk (maar 3 van de 10 elke keer
+    # dezelfde). Verkennend; de hoofdvraag blijft ai_rangorde op ai_analist. Begint
+    # samen met de extra portefeuilles: beslisdag 30 november, eerste trades 1 december.
+    - {naam: ai_rangorde_gemiddeld, soort: rangorde_gemiddeld, bronnen: [ai_analist, ai_enkel, ai_controle_haiku], start: "2026-11-30"}
 
   # Welk model elke rol gebruikt. De kengetallen rekent de code zelf uit; daar
   # is geen model meer voor nodig.

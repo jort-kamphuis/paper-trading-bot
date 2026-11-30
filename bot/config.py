@@ -57,6 +57,15 @@ def crypto_symbolen(cfg: dict[str, Any]) -> list[str]:
     return list(cfg["watchlist"]["crypto"])
 
 
+def extra_symbolen(cfg: dict[str, Any]) -> list[str]:
+    """Fondsen die alleen de extra portefeuilles gebruiken (bot/strategieen/extra.py).
+
+    Ze horen met opzet NIET bij alle_symbolen: de regelstrategieën, de meetlatten,
+    de AI en de volledigheidscontrole zien ze niet.
+    """
+    return [str(s) for s in ((cfg.get("extra") or {}).get("symbolen") or [])]
+
+
 def is_crypto(symbool: str) -> bool:
     """Crypto herken je aan de schuine streep, bijvoorbeeld BTC/USDT."""
     return "/" in symbool

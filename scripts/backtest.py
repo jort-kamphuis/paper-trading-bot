@@ -118,7 +118,9 @@ def main() -> int:
     database.leeg_handelsdata(con)
     # Precies dezelfde opstelling als de dagelijkse ronde, zodat de backtest
     # niet per ongeluk andere regels hanteert.
-    motor = bouw_motor(con, cfg, markt, wk, begin=begin, stil=False)
+    # De extra portefeuilles draaien mee vanaf het begin van de backtest: een controle
+    # op bouwfouten, geen bewijs dat een regel werkt.
+    motor = bouw_motor(con, cfg, markt, wk, begin=begin, stil=False, met_extra=begin)
 
     aanwezig = [s for s in conf.alle_symbolen(cfg) if markt.heeft(s)]
     print(f"{len(motor.deelnemers)} portefeuilles, {len(aanwezig)} symbolen. Draaien...")
